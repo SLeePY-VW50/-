@@ -9,6 +9,7 @@ import com.campus.lab.resource.ResourceService;
 import com.campus.lab.resource.dto.LabRulesView;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +28,12 @@ public class InternalToolController {
             ResourceService resourceService, ReservationQueryService reservationQueryService) {
         this.resourceService = resourceService;
         this.reservationQueryService = reservationQueryService;
+    }
+
+    @GetMapping("/labs")
+    public ApiResponse<List<com.campus.lab.resource.dto.LabView>> labs(
+            @RequestParam(required = false) String name) {
+        return ApiResponse.success(resourceService.searchLabs(name));
     }
 
     @GetMapping("/rules")

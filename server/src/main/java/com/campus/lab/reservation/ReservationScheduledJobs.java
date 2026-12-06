@@ -49,6 +49,7 @@ public class ReservationScheduledJobs {
             initialDelayString = "${app.reservation.jobs.initial-delay:15s}")
     public void run() {
         runCategory("no-show", this::processNoShows);
+        runCategory("started-checkin", this::activateStartedCheckins);
         runCategory("ended", this::processEndedReservations);
         runCategory("pending-expiration", this::processExpiredPendingReservations);
     }
@@ -67,6 +68,19 @@ public class ReservationScheduledJobs {
                         ORDER BY resv_id LIMIT ?
                         """, Long.class, now, graceMinutes, afterId, limit),
                 this::processNoShow);
+    }
+
+    public void activateStartedCheckins() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        processBatches("started-checkin",
+                (afterId, limit) -> jdbcTemplate.queryForList("""
+                        SELECT resv_id FROM t_reservation
+                        WHERE status = 'APPROVED' AND checkin_time IS NOT NULL
+                          AND start_time IS NOT NULL AND start_time <= ?
+                          AND resv_id > ?
+                        ORDER BY resv_id LIMIT ?
+                        """, Long.class, now, afterId, limit),
+                id -> transactionService.activateStartedCheckin(id));
     }
 
     public void processEndedReservations() {

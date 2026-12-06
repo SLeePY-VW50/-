@@ -219,6 +219,22 @@ class CheckoutIntegrationTest extends AbstractCheckinNonTransactionalTest {
     }
 
     @Test
+    void checkoutBeforeStartDoesNotComplete() throws Exception {
+        long labId = createLaboratory(2);
+        Fixture owner = fixture("STUDENT");
+        long reservationId = createReservation(
+                owner.userId(), labId, "SEAT", "IN_USE",
+                LocalDateTime.of(2026, 10, 24, 9, 15),
+                LocalDateTime.of(2026, 10, 24, 10, 0), false);
+
+        checkout(owner.token(), reservationId).andExpect(status().isConflict());
+
+        assertThat(statusOf(reservationId)).isEqualTo("IN_USE");
+        assertThat(checkoutTime(reservationId)).isNull();
+        assertThat(checkoutLogCount(reservationId)).isZero();
+    }
+
+    @Test
     void unknownCheckoutChannelIsBadRequest() throws Exception {
         Fixture owner = fixture("STUDENT");
         mockMvc.perform(post("/api/checkin/{id}/checkout", 1)

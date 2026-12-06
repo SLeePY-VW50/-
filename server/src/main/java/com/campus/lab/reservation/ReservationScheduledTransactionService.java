@@ -67,6 +67,28 @@ public class ReservationScheduledTransactionService {
     }
 
     @Transactional(rollbackFor = Exception.class)
+    public void activateStartedCheckin(long reservationId) {
+        ReservationRepository.CancellationReservation reservation =
+                repository.lockReservationForCancellation(reservationId);
+        if (reservation == null || reservation.status() != ReservationStatus.APPROVED
+                || reservation.startTime() == null || !repository.hasCheckin(reservationId)) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (now.isBefore(reservation.startTime())) {
+            return;
+        }
+        int updated = repository.activateStartedCheckin(reservationId, now);
+        if (updated == 1) {
+            repository.insertSystemLog(
+                    reservationId,
+                    ReservationStatus.APPROVED,
+                    ReservationStatus.IN_USE,
+                    "预约开始，提前签到进入使用中");
+        }
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public void completeEnded(long reservationId) {
         ReservationRepository.CancellationReservation reservation =
                 repository.lockReservationForCancellation(reservationId);

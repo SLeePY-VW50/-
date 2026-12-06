@@ -8,7 +8,7 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "lib": ["ES2022"],
-    "types": ["miniprogram-api-typings"]
+    "types": ["miniprogram-api-typings", "node"]
   },
   "include": ["miniprogram/**/*.ts", "tests/**/*.ts", "vitest.config.ts"]
 }

@@ -10,6 +10,7 @@ from app.tools import (
     get_reservation_rules,
     query_lab_availability,
     query_my_reservations,
+    search_labs,
 )
 
 
@@ -30,11 +31,13 @@ class InternalToolsTest(unittest.IsolatedAsyncioTestCase):
         self.binding.__exit__(None, None, None)
         await self.client.aclose()
 
-    async def test_only_three_readonly_tools_are_exposed(self):
+    async def test_only_readonly_tools_are_exposed(self):
         self.assertEqual(
             {tool.name for tool in ALL_TOOLS},
-            {"get_reservation_rules", "query_lab_availability", "query_my_reservations"},
+            {"search_labs", "get_reservation_rules", "query_lab_availability", "query_my_reservations"},
         )
+        self.assertIn("13", query_lab_availability.description)
+        self.assertNotIn("48", query_lab_availability.description)
         self.assertNotIn("userId", query_my_reservations.args_schema.model_fields)
         self.assertNotIn("user_id", query_my_reservations.args_schema.model_fields)
         names = " ".join(tool.name for tool in ALL_TOOLS)
@@ -67,6 +70,15 @@ class InternalToolsTest(unittest.IsolatedAsyncioTestCase):
         await get_reservation_rules.ainvoke({"lab_id": 2})
         self.assertEqual(self.requests[-1].url.path, "/api/internal/rules")
         self.assertEqual(self.requests[-1].url.params["labId"], "2")
+
+    async def test_search_labs_uses_name_query(self):
+        await search_labs.ainvoke({"name": "人工智能"})
+
+        request = self.requests[-1]
+        self.assertEqual(request.url.path, "/api/internal/labs")
+        self.assertEqual(request.url.params["name"], "人工智能")
+        self.assertNotIn("Authorization", "")
+        self.assertEqual(request.headers["X-Internal-Service-Token"], "internal-test-token")
 
 
 if __name__ == "__main__":

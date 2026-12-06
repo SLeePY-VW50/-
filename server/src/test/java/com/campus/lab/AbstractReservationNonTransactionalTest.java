@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,6 +47,12 @@ public abstract class AbstractReservationNonTransactionalTest {
 
     private final List<Long> createdLabIds = new ArrayList<>();
     private final List<Long> createdUserIds = new ArrayList<>();
+
+    @BeforeEach
+    void resetLeftoverOperationalRows() {
+        TestDataReset.operationalRows(jdbcTemplate);
+        cleanOwnedRedisKeys();
+    }
 
     @AfterEach
     void cleanIndependentFixture() {

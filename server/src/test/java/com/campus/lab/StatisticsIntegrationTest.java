@@ -217,8 +217,8 @@ class StatisticsIntegrationTest extends AbstractIntegrationTest {
         for (long id : owned) {
             assertThat(csv).contains("\"" + id + "\"");
         }
-        assertThat(csv).doesNotContain("\"" + other + "\"", "\"" + otherLab + "\"",
-                "\"" + outside + "\"");
+        assertThat(csv).doesNotContain("\n\"" + other + "\",", "\n\"" + otherLab + "\",",
+                "\n\"" + outside + "\",");
 
         String administrator = loginAndGetToken("A1001", "Lab@2026");
         String global = new String(mockMvc.perform(get("/api/statistics/reservations.csv")

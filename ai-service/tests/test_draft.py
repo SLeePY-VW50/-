@@ -35,23 +35,41 @@ class ReservationDraftTest(unittest.TestCase):
         draft = parse_reservation_draft({
             "allocationMode": "SCHEDULABLE",
             "date": "2026-11-02",
-            "windowStart": "08:00",
-            "windowEnd": "12:00",
-            "durationMinutes": 90,
+            "windowStart": "08:30",
+            "windowEnd": "12:30",
+            "durationPeriods": 2,
             "reservationMode": "SEAT",
             "attendeeCount": 3,
             "purpose": "嵌入式实验",
         })
 
         self.assertEqual(draft.allocation_mode, "SCHEDULABLE")
-        self.assertEqual(draft.duration_minutes, 90)
+        self.assertEqual(draft.duration_periods, 2)
         self.assertEqual(draft.attendee_count, 3)
         dumped = AgentResult(answer="可调度草稿", draft=draft).model_dump(mode="json", by_alias=True)
-        self.assertEqual(dumped["draft"]["windowStart"], "08:00")
-        self.assertEqual(dumped["draft"]["windowEnd"], "12:00")
-        self.assertEqual(dumped["draft"]["durationMinutes"], 90)
+        self.assertEqual(dumped["draft"]["windowStart"], "08:30")
+        self.assertEqual(dumped["draft"]["windowEnd"], "12:30")
+        self.assertEqual(dumped["draft"]["durationPeriods"], 2)
         self.assertEqual(dumped["draft"]["attendeeCount"], 3)
+        self.assertNotIn("durationMinutes", dumped["draft"])
         self.assertNotIn("startTime", dumped["draft"])
+
+    def test_schedulable_draft_converts_duration_minutes_and_ignores_extra_fields(self):
+        draft = parse_reservation_draft({
+            "allocationMode": "SCHEDULABLE",
+            "date": "2026-11-02",
+            "windowStart": "08:30:00",
+            "windowEnd": "12:30:00",
+            "durationMinutes": 90,
+            "reservationMode": "SEAT",
+            "attendeeCount": "3",
+            "operation": "create",
+            "purpose": "嵌入式实验",
+        })
+
+        self.assertEqual(draft.duration_periods, 2)
+        self.assertEqual(draft.window_start, "08:30")
+        self.assertEqual(draft.attendee_count, 3)
 
     def test_schedulable_draft_rejects_unusable_window_or_write_fields(self):
         with self.assertRaises(ValidationError):
@@ -62,7 +80,7 @@ class ReservationDraftTest(unittest.TestCase):
                 "date": "2026-11-02",
                 "windowStart": "08:00",
                 "windowEnd": "09:00",
-                "durationMinutes": 90,
+                "durationPeriods": 2,
                 "reservationMode": "SEAT",
                 "attendeeCount": 1,
             })
@@ -72,10 +90,9 @@ class ReservationDraftTest(unittest.TestCase):
                 "date": "2026-11-02",
                 "windowStart": "08:00",
                 "windowEnd": "12:00",
-                "durationMinutes": 60,
+                "durationPeriods": 9,
                 "reservationMode": "SEAT",
                 "attendeeCount": 2,
-                "operation": "create",
             })
 
     def test_prompt_can_draft_either_mode_but_cannot_submit(self):
@@ -83,6 +100,10 @@ class ReservationDraftTest(unittest.TestCase):
         self.assertIn("SCHEDULABLE", SYSTEM_PROMPT)
         self.assertNotIn("不得生成SCHEDULABLE", SYSTEM_PROMPT)
         self.assertIn("不得代替用户提交", SYSTEM_PROMPT)
+        self.assertIn("durationPeriods", SYSTEM_PROMPT)
+        self.assertIn("13节", SYSTEM_PROMPT)
+        self.assertNotIn("durationMinutes", SYSTEM_PROMPT)
+        self.assertNotIn("48", SYSTEM_PROMPT)
 
     def test_end_must_be_after_start(self):
         with self.assertRaises(ValidationError):
@@ -97,9 +118,9 @@ class ReservationDraftTest(unittest.TestCase):
 
         self.assertEqual(draft.start_time, "00:00")
 
-    def test_unexpected_write_fields_are_rejected(self):
-        with self.assertRaises(ValidationError):
-            parse_reservation_draft(self.valid_draft(operation="create"))
+    def test_unexpected_write_fields_are_ignored(self):
+        draft = parse_reservation_draft(self.valid_draft(operation="create"))
+        self.assertEqual(draft.allocation_mode, "FIXED")
 
 
 if __name__ == "__main__":

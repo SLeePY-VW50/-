@@ -1,5 +1,8 @@
 import json
+import logging
 from uuid import UUID
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -60,7 +63,8 @@ async def invoke(
         return await _invoke_agent(request, payload, user)
     except ModelNotConfiguredError:
         return _error("AI_MODEL_NOT_CONFIGURED")
-    except Exception:
+    except Exception as exc:
+        logger.warning("AI chat failed: %s", type(exc).__name__)
         return _error("AI_MODEL_UNAVAILABLE")
 
 
@@ -82,7 +86,8 @@ async def stream(
             yield f"event: done\ndata: {json.dumps(done, ensure_ascii=False)}\n\n"
         except ModelNotConfiguredError:
             yield _error_event("AI_MODEL_NOT_CONFIGURED")
-        except Exception:
+        except Exception as exc:
+            logger.warning("AI stream failed: %s", type(exc).__name__)
             yield _error_event("AI_MODEL_UNAVAILABLE")
 
     return StreamingResponse(events(), media_type="text/event-stream")

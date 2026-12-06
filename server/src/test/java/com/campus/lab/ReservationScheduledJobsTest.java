@@ -166,8 +166,11 @@ class ReservationScheduledJobsTest extends AbstractCheckinNonTransactionalTest {
 
         assertThat(checkinFailure.get()).isNull();
         assertThat(jobFailure.get()).isNull();
-        assertThat(statusOf(reservationId)).isEqualTo("IN_USE");
-        assertThat(transitionCount(reservationId, "APPROVED", "IN_USE")).isEqualTo(1);
+        assertThat(statusOf(reservationId)).isEqualTo("APPROVED");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT checkin_time FROM t_reservation WHERE resv_id = ?",
+                java.time.LocalDateTime.class, reservationId)).isNotNull();
+        assertThat(transitionCount(reservationId, "APPROVED", "IN_USE")).isZero();
         assertThat(transitionCount(reservationId, "APPROVED", "NO_SHOW")).isZero();
         assertThat(count("t_violation", reservationId)).isZero();
         assertThat(creditRecordCount(userId)).isZero();

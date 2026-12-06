@@ -237,7 +237,10 @@ class ScheduleRecoveryIntegrationTest extends AbstractScheduleIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT demand_snapshot FROM t_schedule_task WHERE task_id = ?",
                 String.class, firstPrimaryTaskId)).isEqualTo(oldDemandSnapshot);
-        assertThat(oldDemandSnapshot).doesNotContain(Long.toString(secondPendingId));
+        List<Long> oldDemandIds = new java.util.ArrayList<>();
+        objectMapper.readTree(oldDemandSnapshot).path("demands")
+                .forEach(demand -> oldDemandIds.add(demand.path("resvId").asLong()));
+        assertThat(oldDemandIds).doesNotContain(secondPendingId);
         String newDemandSnapshot = jdbcTemplate.queryForObject(
                 "SELECT demand_snapshot FROM t_schedule_task WHERE task_id = ?",
                 String.class, secondPrimaryTaskId);

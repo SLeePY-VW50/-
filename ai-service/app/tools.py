@@ -1,10 +1,13 @@
+import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 import httpx
+
+logger = logging.getLogger(__name__)
 from langchain_core.tools import tool
 
 
@@ -41,6 +44,9 @@ class InternalToolClient:
             "mode": mode,
         })
 
+    async def search_labs(self, name: str) -> Any:
+        return await self._get("/api/internal/labs", {"name": name})
+
     async def reservations(self, user_id: int, status: str | None) -> dict:
         params = {"page": 0, "size": 20}
         if status is not None:
@@ -61,9 +67,12 @@ class InternalToolClient:
                 response = await client.get(url, params=params, headers=headers)
         else:
             response = await self._client.get(url, params=params, headers=headers)
-        response.raise_for_status()
+        if response.is_error:
+            logger.warning("internal tool failed: path=%s status=%s", path, response.status_code)
+            response.raise_for_status()
         body = response.json()
         if body.get("code") != 0:
+            logger.warning("internal tool rejected: path=%s code=%s", path, body.get("code"))
             raise RuntimeError("Java内部工具返回失败")
         return body["data"]
 
@@ -87,8 +96,16 @@ def _client() -> InternalToolClient:
 
 
 @tool
+async def search_labs(name: str) -> Any:
+    """按实验室名称或编码模糊查询，返回实验室ID和名称。不知道实验室ID时先调用它，不要猜测ID。"""
+    if name is None or not str(name).strip():
+        raise ValueError("查询实验室需要名称")
+    return await _client().search_labs(str(name).strip())
+
+
+@tool
 async def get_reservation_rules(lab_id: int | None = None) -> dict:
-    """查询指定实验室当前有效的公开预约规则；不知道实验室ID时应先向用户询问。"""
+    """查询指定实验室当前有效的公开预约规则。不知道实验室ID时先用search_labs，不要猜测ID。"""
     if lab_id is None:
         raise ValueError("查询预约规则需要lab_id")
     return await _client().rules(lab_id)
@@ -100,7 +117,7 @@ async def query_lab_availability(
     date: date,
     mode: Literal["ROOM", "SEAT"],
 ) -> dict:
-    """按实验室、日期和ROOM或SEAT模式查询真实48槽可用性，结果包含dataTime。"""
+    """按实验室、日期和ROOM或SEAT模式查询真实节次可用性。一天最多13节，结果包含dataTime。"""
     return await _client().availability(lab_id, date, mode)
 
 
@@ -118,4 +135,4 @@ async def query_my_reservations(
     return await _client().reservations(identity.user_id, status)
 
 
-ALL_TOOLS = [get_reservation_rules, query_lab_availability, query_my_reservations]
+ALL_TOOLS = [search_labs, get_reservation_rules, query_lab_availability, query_my_reservations]

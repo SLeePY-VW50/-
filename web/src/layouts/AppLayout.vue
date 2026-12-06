@@ -19,7 +19,8 @@ const navItems: NavItem[] = [
   { path: '/credit', label: '信用', roles: ['STUDENT', 'TEACHER'] },
   { path: '/admin/resources', label: '资源', roles: ['SYS_ADMIN'] },
   { path: '/admin/users', label: '用户', roles: ['SYS_ADMIN'] },
-  { path: '/admin/rules', label: '规则', roles: ['SYS_ADMIN'] },
+  { path: '/admin/rules', label: '规则', roles: ['LAB_ADMIN', 'SYS_ADMIN'] },
+  { path: '/admin/periods', label: '节次', roles: ['SYS_ADMIN'] },
   { path: '/admin/appeals', label: '申诉', roles: ['SYS_ADMIN'] },
 ]
 const auth = useAuthStore()
