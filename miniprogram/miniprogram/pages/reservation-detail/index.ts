@@ -82,7 +82,7 @@ Page({
     try {
       const confirmed = await wx.showModal({
         title: '提前签退',
-        content: '仅释放当前之后尚未开始的完整时间片。',
+        content: '仅释放当前之后尚未开始的完整节次。',
         confirmText: '确认签退',
       })
       if (!confirmed.confirm) return

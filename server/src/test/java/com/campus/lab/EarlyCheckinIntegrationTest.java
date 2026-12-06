@@ -3,6 +3,7 @@ package com.campus.lab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
 
+import com.campus.lab.reservation.ReservationScheduledJobs;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
 import java.time.Instant;
@@ -10,6 +11,7 @@ import java.time.LocalDateTime;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -17,6 +19,9 @@ class EarlyCheckinIntegrationTest extends AbstractCheckinNonTransactionalTest {
 
     @MockitoSpyBean
     private Clock clock;
+
+    @Autowired
+    private ReservationScheduledJobs jobs;
 
     @AfterEach
     void resetClock() {
@@ -49,7 +54,9 @@ class EarlyCheckinIntegrationTest extends AbstractCheckinNonTransactionalTest {
                 .isEqualTo(reservationId);
         assertThat(responseJson(repeated).path("data").path("alreadyCheckedIn").asBoolean()).isTrue();
         assertThat(checkinTime(reservationId)).isEqualTo(originalCheckinTime);
-        assertThat(checkinLogCount(reservationId)).isEqualTo(1);
+        assertThat(statusOf(reservationId)).isEqualTo("APPROVED");
+        assertThat(checkinLogCount(reservationId)).isZero();
+        assertThat(earlyLogCount(reservationId)).isEqualTo(1);
 
         long anotherApproved = createReservation(
                 userId, labId, "SEAT", "APPROVED",
@@ -60,6 +67,15 @@ class EarlyCheckinIntegrationTest extends AbstractCheckinNonTransactionalTest {
         assertThat(responseJson(additional).path("data").path("reservationId").asLong())
                 .isEqualTo(anotherApproved);
         assertThat(responseJson(additional).path("data").path("alreadyCheckedIn").asBoolean()).isFalse();
+        assertThat(statusOf(anotherApproved)).isEqualTo("APPROVED");
+        assertThat(checkinLogCount(reservationId)).isZero();
+        assertThat(checkinLogCount(anotherApproved)).isZero();
+
+        at("2026-10-24T00:00:00Z");
+        jobs.activateStartedCheckins();
+        assertThat(statusOf(reservationId)).isEqualTo("IN_USE");
+        assertThat(statusOf(anotherApproved)).isEqualTo("IN_USE");
+        assertThat(checkinTime(reservationId)).isEqualTo(originalCheckinTime);
         assertThat(checkinLogCount(reservationId)).isEqualTo(1);
         assertThat(checkinLogCount(anotherApproved)).isEqualTo(1);
     }
@@ -72,6 +88,18 @@ class EarlyCheckinIntegrationTest extends AbstractCheckinNonTransactionalTest {
         return jdbcTemplate.queryForObject(
                 "SELECT checkin_time FROM t_reservation WHERE resv_id = ?",
                 LocalDateTime.class, reservationId);
+    }
+
+    private String statusOf(long reservationId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT status FROM t_reservation WHERE resv_id = ?", String.class, reservationId);
+    }
+
+    private int earlyLogCount(long reservationId) {
+        return jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM t_reservation_log
+                WHERE resv_id = ? AND reason = '开始前签到，预约开始后进入使用中'
+                """, Integer.class, reservationId);
     }
 
     private int checkinLogCount(long reservationId) {

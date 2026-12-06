@@ -52,6 +52,11 @@ class ReservationMigrationUpgradeIntegrationTest {
                         INSERT INTO t_reservation_seat (resv_id, seat_id, time_mask, assignment_method)
                         VALUES (1, 1, 786432, 'FIXED')
                         """);
+                statement.executeUpdate("""
+                        INSERT INTO t_time_rule (lab_id, day_of_week, open_time, close_time)
+                        VALUES (1, 1, '08:00:00', '22:00:00'),
+                               (1, 2, '00:00:00', '24:00:00')
+                        """);
             }
 
             migrate(administratorPassword, null);
@@ -62,6 +67,19 @@ class ReservationMigrationUpgradeIntegrationTest {
                         "SELECT seat_count FROM t_reservation WHERE resv_id = 1")).isEqualTo(1);
                 assertThat(queryInt(statement,
                         "SELECT seat_count FROM t_reservation WHERE resv_id = 2")).isEqualTo(2);
+                assertThat(queryInt(statement, """
+                        SELECT COUNT(*) FROM t_time_rule
+                        WHERE lab_id = 1 AND open_start_period = 1 AND open_end_period = 13
+                          AND open_time = '08:30:00' AND close_time = '20:50:00'
+                        """)).isEqualTo(2);
+                assertThat(queryInt(statement,
+                        "SELECT time_mask FROM t_reservation_seat WHERE resv_id = 1")).isEqualTo(786432);
+                assertThat(queryInt(statement, """
+                        SELECT COUNT(*) FROM t_reservation
+                        WHERE resv_id = 1 AND start_time = '2026-11-02 09:15:00'
+                        """)).isEqualTo(1);
+                assertThat(queryInt(statement,
+                        "SELECT period_set_id IS NOT NULL FROM t_lab WHERE lab_id = 1")).isEqualTo(1);
                 assertThat(queryInt(statement,
                         "SELECT COUNT(*) FROM flyway_schema_history WHERE success = FALSE")).isZero();
                 List<String> versions = new ArrayList<>();
@@ -72,7 +90,7 @@ class ReservationMigrationUpgradeIntegrationTest {
                     }
                 }
                 assertThat(versions).containsExactly(
-                        "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+                        "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
                 assertThat(queryInt(statement, """
                         SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
                         WHERE table_schema = DATABASE()

@@ -13,7 +13,7 @@ class UserContext(BaseModel):
 
 
 class FixedReservationDraft(BaseModel):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
     lab_id: int = Field(alias="labId", gt=0)
     date: date
@@ -39,13 +39,13 @@ class FixedReservationDraft(BaseModel):
 
 
 class SchedulableReservationDraft(BaseModel):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
     allocation_mode: Literal["SCHEDULABLE"] = Field(alias="allocationMode")
     date: date
     window_start: str = Field(alias="windowStart")
     window_end: str = Field(alias="windowEnd")
-    duration_minutes: int = Field(alias="durationMinutes")
+    duration_periods: int = Field(alias="durationPeriods")
     reservation_mode: Literal["ROOM", "SEAT"] = Field(alias="reservationMode")
     attendee_count: int = Field(alias="attendeeCount", gt=0)
     lab_id: int | None = Field(default=None, alias="labId")
@@ -69,14 +69,14 @@ class SchedulableReservationDraft(BaseModel):
 
     @model_validator(mode="after")
     def validate_schedulable_window(self):
-        if self.duration_minutes < 30 or self.duration_minutes > 240 or self.duration_minutes % 30 != 0:
-            raise ValueError("可调度预约时长必须为30的倍数且满足30到240分钟")
+        if self.duration_periods < 1 or self.duration_periods > 5:
+            raise ValueError("可调度节数必须为1到5节")
         start = _time_minutes(self.window_start, False)
         end = _time_minutes(self.window_end, True)
         if end <= start:
             raise ValueError("windowEnd必须晚于windowStart")
-        if self.duration_minutes > end - start:
-            raise ValueError("预约时长不能超过可调度请求窗口")
+        if self.duration_periods * 45 > end - start:
+            raise ValueError("预约节数不能超过可调度请求窗口")
         if self.reservation_mode == "SEAT" and self.seat_count not in (None, self.attendee_count):
             raise ValueError("SEAT草稿的seatCount必须等于attendeeCount")
         if self.purpose is not None and (not self.purpose.strip() or len(self.purpose.strip()) > 500):
@@ -90,12 +90,54 @@ ReservationDraft = FixedReservationDraft | SchedulableReservationDraft
 def parse_reservation_draft(value: Any) -> ReservationDraft:
     if not isinstance(value, dict):
         raise ValueError("草稿必须是对象")
-    mode = value.get("allocationMode", value.get("allocation_mode", "FIXED"))
+    data = _coerce_draft(value)
+    mode = data.get("allocationMode", data.get("allocation_mode", "FIXED"))
     if mode == "FIXED":
-        return FixedReservationDraft.model_validate(value)
+        return FixedReservationDraft.model_validate(data)
     if mode == "SCHEDULABLE":
-        return SchedulableReservationDraft.model_validate(value)
+        return SchedulableReservationDraft.model_validate(data)
     raise ValueError("allocationMode必须是FIXED或SCHEDULABLE")
+
+
+def _coerce_draft(value: dict[str, Any]) -> dict[str, Any]:
+    data = dict(value)
+    if data.get("allocationMode") == "SCHEDULABLE" or data.get("allocation_mode") == "SCHEDULABLE":
+        if "durationPeriods" not in data and "duration_periods" not in data:
+            minutes = data.get("durationMinutes", data.get("duration_minutes"))
+            periods = _minutes_to_periods(minutes)
+            if periods is not None:
+                data["durationPeriods"] = periods
+    for key in ("durationPeriods", "attendeeCount", "seatCount", "labId"):
+        coerced = _optional_int(data.get(key))
+        if coerced is not None or key in data and data.get(key) in ("", None):
+            if key == "labId" and data.get(key) in ("", None):
+                data[key] = None
+            elif coerced is not None:
+                data[key] = coerced
+    for key in ("windowStart", "windowEnd", "startTime", "endTime"):
+        raw = data.get(key)
+        if isinstance(raw, str):
+            text = raw.strip()
+            if len(text) >= 5 and text[2] == ":":
+                data[key] = text[:5]
+    return data
+
+
+def _minutes_to_periods(value: Any) -> int | None:
+    number = _optional_int(value)
+    if number is None or number <= 0:
+        return None
+    return max(1, min(5, round(number / 45)))
+
+
+def _optional_int(value: Any) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+        return int(value.strip())
+    return None
 
 
 class ChatRequest(BaseModel):

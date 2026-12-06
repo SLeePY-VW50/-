@@ -54,6 +54,25 @@ export interface LabRules {
   }
 }
 
+export interface PeriodItem {
+  periodNo: number
+  start: string
+  end: string
+  session: 'MORNING' | 'AFTERNOON' | 'EVENING'
+}
+
+export interface PeriodSet {
+  periodSetId: number
+  code: string
+  name: string
+  periods: PeriodItem[]
+}
+
+export interface CheckinCode {
+  labId: number
+  content: string
+}
+
 export interface SlotAvailability {
   index: number
   periodNo: number

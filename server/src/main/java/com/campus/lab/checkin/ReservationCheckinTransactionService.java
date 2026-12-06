@@ -56,10 +56,18 @@ public class ReservationCheckinTransactionService {
             throw new BusinessException(HttpStatus.CONFLICT, "当前预约状态不可签到");
         }
         LocalDateTime now = LocalDateTime.now(clock);
-        CheckinRuleService.CheckinRules rules = ruleService.rules();
-        if (now.isBefore(reservation.startTime().minusMinutes(rules.beforeMinutes()))
-                || now.isAfter(reservation.startTime().plusMinutes(rules.graceMinutes()))) {
-            throw new BusinessException(HttpStatus.CONFLICT, "当前不在签到时间窗口");
+        requireCheckinWindow(now, reservation.startTime());
+        if (now.isBefore(reservation.startTime())) {
+            if (repository.hasCheckin(reservationId)) {
+                return new CheckinOutcome(reservationId, true);
+            }
+            int recorded = repository.recordEarlyCheckin(
+                    reservationId, userId, terminalLabId, now, channel);
+            if (recorded != 1) {
+                throw new BusinessException(HttpStatus.CONFLICT, "预约状态已变化，请重试");
+            }
+            repository.insertEarlyCheckinLog(reservationId, userId);
+            return new CheckinOutcome(reservationId, false);
         }
         int updated = repository.checkinReservation(reservationId, userId, terminalLabId, now, channel);
         if (updated != 1) {
@@ -75,19 +83,28 @@ public class ReservationCheckinTransactionService {
         if (!timetableRepository.onRoster(reservation.resvId(), userId)) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "不在该课程名单中");
         }
-        if (timetableRepository.hasAttendance(reservation.resvId(), userId)) {
-            return new CheckinOutcome(reservation.resvId(), true);
-        }
         if ((reservation.status() != ReservationStatus.APPROVED
                 && reservation.status() != ReservationStatus.IN_USE)
                 || reservation.startTime() == null) {
             throw new BusinessException(HttpStatus.CONFLICT, "当前预约状态不可签到");
         }
         LocalDateTime now = LocalDateTime.now(clock);
-        CheckinRuleService.CheckinRules rules = ruleService.rules();
-        if (now.isBefore(reservation.startTime().minusMinutes(rules.beforeMinutes()))
-                || now.isAfter(reservation.startTime().plusMinutes(rules.graceMinutes()))) {
-            throw new BusinessException(HttpStatus.CONFLICT, "当前不在签到时间窗口");
+        requireCheckinWindow(now, reservation.startTime());
+        boolean attended = timetableRepository.hasAttendance(reservation.resvId(), userId);
+        if (now.isBefore(reservation.startTime())) {
+            if (attended) {
+                return new CheckinOutcome(reservation.resvId(), true);
+            }
+            if (reservation.status() == ReservationStatus.APPROVED
+                    && !repository.hasCheckin(reservation.resvId())) {
+                repository.recordEarlyTimetableCheckin(reservation.resvId(), labId, now, channel);
+                repository.insertEarlyCheckinLog(reservation.resvId(), userId);
+            }
+            timetableRepository.insertAttendance(reservation.resvId(), userId, now, channel);
+            return new CheckinOutcome(reservation.resvId(), false);
+        }
+        if (attended && reservation.status() == ReservationStatus.IN_USE) {
+            return new CheckinOutcome(reservation.resvId(), true);
         }
         if (reservation.status() == ReservationStatus.APPROVED) {
             int updated = repository.checkinTimetableReservation(
@@ -97,8 +114,18 @@ public class ReservationCheckinTransactionService {
             }
             repository.insertCheckinLog(reservation.resvId(), userId, channel);
         }
-        timetableRepository.insertAttendance(reservation.resvId(), userId, now, channel);
-        return new CheckinOutcome(reservation.resvId(), false);
+        if (!attended) {
+            timetableRepository.insertAttendance(reservation.resvId(), userId, now, channel);
+        }
+        return new CheckinOutcome(reservation.resvId(), attended);
+    }
+
+    private void requireCheckinWindow(LocalDateTime now, LocalDateTime startTime) {
+        CheckinRuleService.CheckinRules rules = ruleService.rules();
+        if (now.isBefore(startTime.minusMinutes(rules.beforeMinutes()))
+                || now.isAfter(startTime.plusMinutes(rules.graceMinutes()))) {
+            throw new BusinessException(HttpStatus.CONFLICT, "当前不在签到时间窗口");
+        }
     }
 
     public record CheckinOutcome(long reservationId, boolean alreadyCheckedIn) {

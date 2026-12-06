@@ -147,7 +147,7 @@ class RoutesTest(unittest.TestCase):
                 "date": "2026-11-02",
                 "windowStart": "08:00",
                 "windowEnd": "12:00",
-                "durationMinutes": 90,
+                "durationPeriods": 2,
                 "reservationMode": "SEAT",
                 "attendeeCount": 3,
                 "preferences": {},
@@ -165,7 +165,7 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(draft["allocationMode"], "SCHEDULABLE")
         self.assertEqual(draft["windowStart"], "08:00")
         self.assertEqual(draft["windowEnd"], "12:00")
-        self.assertEqual(draft["durationMinutes"], 90)
+        self.assertEqual(draft["durationPeriods"], 2)
         self.assertEqual(draft["attendeeCount"], 3)
         self.assertNotIn("reservationId", response.text)
 
@@ -248,10 +248,10 @@ class LazyAgentTest(unittest.IsolatedAsyncioTestCase):
             await agent.invoke("hello", [])
         self.assertEqual(factory_calls, [])
 
-    async def test_invalid_model_json_maps_to_unavailable(self):
+    async def test_plain_text_is_a_normal_answer(self):
         class FakeChain:
             async def ainvoke(self, payload):
-                return {"messages": [type("Message", (), {"content": "not-json"})()]}
+                return {"messages": [type("Message", (), {"content": "你想预约哪间实验室？"})()]}
 
         agent = AIAgent(
             Settings(deepseek_api_key="fake-test-key"),
@@ -259,8 +259,29 @@ class LazyAgentTest(unittest.IsolatedAsyncioTestCase):
             agent_factory=lambda **kwargs: FakeChain(),
         )
 
-        with self.assertRaises(AgentUnavailableError):
-            await agent.invoke("hello", [])
+        result = await agent.invoke("hello", [])
+        self.assertEqual(result.answer, "你想预约哪间实验室？")
+        self.assertIsNone(result.draft)
+
+    async def test_fenced_json_and_bad_draft_keep_the_answer(self):
+        class FakeChain:
+            async def ainvoke(self, payload):
+                content = """```json
+{"answer":"窗口还不对","draft":{"allocationMode":"SCHEDULABLE","durationMinutes":15},"sources":["rules"]}
+```"""
+                return {"messages": [type("Message", (), {"content": content})()]}
+
+        agent = AIAgent(
+            Settings(deepseek_api_key="sk-test-secret-key"),
+            model_factory=lambda **kwargs: object(),
+            agent_factory=lambda **kwargs: FakeChain(),
+        )
+
+        with self.assertLogs("app.agent", level="WARNING") as logs:
+            result = await agent.invoke("hello", [])
+        self.assertEqual(result.answer, "窗口还不对")
+        self.assertIsNone(result.draft)
+        self.assertNotIn("sk-test-secret-key", "\n".join(logs.output))
 
     async def test_model_configuration_is_lazy_and_fixed(self):
         model_calls = []
@@ -295,7 +316,7 @@ class LazyAgentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(model_calls[0]["max_tokens"], 1024)
         self.assertEqual(model_calls[0]["timeout"], 30)
         self.assertEqual(len(agent_calls), 1)
-        self.assertEqual(len(agent_calls[0]["tools"]), 3)
+        self.assertEqual(len(agent_calls[0]["tools"]), 4)
 
 
 if __name__ == "__main__":

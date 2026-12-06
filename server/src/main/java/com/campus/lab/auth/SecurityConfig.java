@@ -105,6 +105,14 @@ public class SecurityConfig {
                                 "/api/checkin/terminal/session",
                                 "/api/checkin/terminal/select").permitAll()
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers(
+                                "/api/admin/labs/*/rules",
+                                "/api/admin/labs/*/rules/**",
+                                "/api/admin/labs/*/seats",
+                                "/api/admin/labs/*/seats/**",
+                                "/api/admin/seats/*/status",
+                                "/api/admin/resources/labs/*/checkin-code")
+                        .hasAnyRole("LAB_ADMIN", "SYS_ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("SYS_ADMIN")
                         .requestMatchers("/api/internal/**").authenticated()
                         .anyRequest().authenticated())

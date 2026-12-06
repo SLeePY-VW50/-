@@ -247,7 +247,6 @@ class ResourceIntegrationTest extends AbstractIntegrationTest {
         String token = loginAndGetToken("L1001", "Lab@2026");
         long labId = labId("LAB-A");
         long seatId = seatIds(labId).getFirst();
-        long ruleId = ruleId(labId, 1);
 
         mockMvc.perform(post("/api/admin/labs")
                         .header("Authorization", "Bearer " + token)
@@ -261,19 +260,6 @@ class ResourceIntegrationTest extends AbstractIntegrationTest {
                         .header("Authorization", "Bearer " + token)
                         .contentType("application/json")
                         .content(objectMapper.writeValueAsString(Map.of("status", "DISABLED"))))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value(403));
-        mockMvc.perform(patch("/api/admin/seats/{id}/status", seatId)
-                        .header("Authorization", "Bearer " + token)
-                        .contentType("application/json")
-                        .content(objectMapper.writeValueAsString(Map.of("status", "MAINTENANCE"))))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value(403));
-        mockMvc.perform(put("/api/admin/labs/{labId}/rules/{ruleId}", labId, ruleId)
-                        .header("Authorization", "Bearer " + token)
-                        .contentType("application/json")
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "openTime", "09:00", "closeTime", "21:00"))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(403));
         mockMvc.perform(post("/api/admin/terminals")
@@ -295,6 +281,40 @@ class ResourceIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT seat_status FROM t_lab_seat WHERE seat_id = ?", String.class, seatId))
                 .isEqualTo("ACTIVE");
+        long otherRuleId = ruleId(labId("LAB-CHECKIN-DEMO"), 1);
+        mockMvc.perform(put("/api/admin/labs/{labId}/rules/{ruleId}", labId("LAB-CHECKIN-DEMO"), otherRuleId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "openStartPeriod", 1, "openEndPeriod", 10))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403));
+    }
+
+    @Test
+    void labAdminCanMaintainRulesAndSeatsOfAssignedLabs() throws Exception {
+        String token = loginAndGetToken("L1001", "Lab@2026");
+        long labId = labId("LAB-A");
+        long ruleId = ruleId(labId, 1);
+
+        mockMvc.perform(put("/api/admin/labs/{labId}/rules/{ruleId}", labId, ruleId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "openStartPeriod", 1, "openEndPeriod", 10,
+                                "minPeriods", 1, "maxPeriods", 5,
+                                "advanceMinDays", 1, "advanceMaxDays", 14))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.openTime").value("08:30:00"));
+
+        mockMvc.perform(post("/api/admin/labs/{labId}/seats", labId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "seatCode", "LAB-A-EXTRA", "zoneCode", "NORTH",
+                                "seatIndex", 99, "specLevel", "STANDARD", "nearWindow", false))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.seatCode").value("LAB-A-EXTRA"));
     }
 
     @Test
@@ -316,6 +336,15 @@ class ResourceIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.capacity").value(12))
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"));
         long newLabId = labId("LAB-NEW");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT period_set_id FROM t_lab WHERE lab_id = ?", Long.class, newLabId)).isNotNull();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM t_time_rule WHERE lab_id = ?", Integer.class, newLabId)).isEqualTo(7);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM t_time_rule
+                WHERE lab_id = ? AND open_time = '08:30:00' AND close_time = '17:30:00'
+                  AND open_start_period = 1 AND open_end_period = 10
+                """, Integer.class, newLabId)).isEqualTo(7);
         mockMvc.perform(patch("/api/admin/labs/{id}/status", newLabId)
                         .header("Authorization", "Bearer " + token)
                         .contentType("application/json")

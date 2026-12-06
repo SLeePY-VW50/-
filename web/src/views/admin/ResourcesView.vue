@@ -64,7 +64,7 @@ onMounted(loadLabs)
 
 <template>
   <div class="page">
-    <header class="page-header"><div><span class="eyebrow">系统管理 · 资源</span><h1>实验室、工位与终端</h1><p>所有创建和状态修改直接调用管理接口；终端秘密只提交、不展示。</p></div></header>
+    <header class="page-header"><div><span class="eyebrow">系统管理 · 资源</span><h1>实验室、工位与终端</h1><p>新建实验室会按默认节次方案生成周一到周日的开放规则。工位、规则调整和签到二维码在「规则」页。终端秘密只提交、不展示。</p></div></header>
     <div v-if="success" class="success-banner" role="status">{{ success }}</div><div v-if="error" class="error-banner" role="alert">{{ error }}</div>
     <section class="panel"><div class="panel__header"><h2>实验室资源</h2></div><EmptyState v-if="!error && !labs.length" title="暂无实验室" /><div v-else class="table-wrap"><table class="data-table"><thead><tr><th>编码</th><th>名称</th><th>位置</th><th>容量</th><th>状态</th></tr></thead><tbody><tr v-for="lab in labs" :key="lab.labId"><td class="mono">{{ lab.code }}</td><td>{{ lab.name }}</td><td>{{ lab.location }}</td><td class="mono">{{ lab.capacity }}</td><td><select v-model="lab.status" class="status-select" :aria-label="`更新${lab.name}状态`" @change="updateLabStatus(lab)"><option v-for="status in statuses" :key="status" :value="status">{{ statusLabels[status] }}</option></select></td></tr></tbody></table></div></section>
     <div class="admin-grid">

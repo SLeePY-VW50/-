@@ -343,9 +343,41 @@ public class ReservationRepository {
             com.campus.lab.checkin.CheckinChannel channel) {
         return jdbcTemplate.update("""
                 UPDATE t_reservation
-                SET status = 'IN_USE', checkin_time = ?, checkin_channel = ?
+                SET status = 'IN_USE',
+                    checkin_time = COALESCE(checkin_time, ?),
+                    checkin_channel = COALESCE(checkin_channel, ?)
                 WHERE resv_id = ? AND user_id = ? AND lab_id = ? AND status = 'APPROVED'
                 """, Timestamp.valueOf(checkinTime), channel.name(), reservationId, userId, labId);
+    }
+
+    public int recordEarlyCheckin(
+            long reservationId, long userId, long labId, LocalDateTime checkinTime,
+            com.campus.lab.checkin.CheckinChannel channel) {
+        return jdbcTemplate.update("""
+                UPDATE t_reservation
+                SET checkin_time = ?, checkin_channel = ?
+                WHERE resv_id = ? AND user_id = ? AND lab_id = ? AND status = 'APPROVED'
+                  AND checkin_time IS NULL
+                """, Timestamp.valueOf(checkinTime), channel.name(), reservationId, userId, labId);
+    }
+
+    public int recordEarlyTimetableCheckin(
+            long reservationId, long labId, LocalDateTime checkinTime,
+            com.campus.lab.checkin.CheckinChannel channel) {
+        return jdbcTemplate.update("""
+                UPDATE t_reservation
+                SET checkin_time = ?, checkin_channel = ?
+                WHERE resv_id = ? AND lab_id = ? AND status = 'APPROVED'
+                  AND occupancy_source = 'TIMETABLE' AND checkin_time IS NULL
+                """, Timestamp.valueOf(checkinTime), channel.name(), reservationId, labId);
+    }
+
+    public int activateStartedCheckin(long reservationId, LocalDateTime now) {
+        return jdbcTemplate.update("""
+                UPDATE t_reservation SET status = 'IN_USE'
+                WHERE resv_id = ? AND status = 'APPROVED' AND checkin_time IS NOT NULL
+                  AND start_time IS NOT NULL AND start_time <= ?
+                """, reservationId, Timestamp.valueOf(now));
     }
 
     public void insertCheckinLog(
@@ -354,6 +386,13 @@ public class ReservationRepository {
                 INSERT INTO t_reservation_log (resv_id, from_status, to_status, operator_id, reason)
                 VALUES (?, 'APPROVED', 'IN_USE', ?, ?)
                 """, reservationId, operatorId, channel.logReason());
+    }
+
+    public void insertEarlyCheckinLog(long reservationId, long operatorId) {
+        jdbcTemplate.update("""
+                INSERT INTO t_reservation_log (resv_id, from_status, to_status, operator_id, reason)
+                VALUES (?, 'APPROVED', 'APPROVED', ?, '开始前签到，预约开始后进入使用中')
+                """, reservationId, operatorId);
     }
 
     public int checkoutReservation(
@@ -403,7 +442,9 @@ public class ReservationRepository {
             com.campus.lab.checkin.CheckinChannel channel) {
         return jdbcTemplate.update("""
                 UPDATE t_reservation
-                SET status = 'IN_USE', checkin_time = ?, checkin_channel = ?
+                SET status = 'IN_USE',
+                    checkin_time = COALESCE(checkin_time, ?),
+                    checkin_channel = COALESCE(checkin_channel, ?)
                 WHERE resv_id = ? AND lab_id = ? AND status = 'APPROVED'
                   AND occupancy_source = 'TIMETABLE'
                 """, Timestamp.valueOf(checkinTime), channel.name(), reservationId, labId);

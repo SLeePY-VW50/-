@@ -44,6 +44,9 @@ public class ReservationCheckoutTransactionService {
             throw new BusinessException(HttpStatus.CONFLICT, "预约分配已变化，请重试");
         }
         LocalDateTime now = LocalDateTime.now(clock);
+        if (reservation.startTime() != null && now.isBefore(reservation.startTime())) {
+            throw new BusinessException(HttpStatus.CONFLICT, "预约尚未开始，不能签退");
+        }
         if (reservation.endTime() != null && !now.isBefore(reservation.endTime())) {
             int updated = repository.completeEndedReservation(reservationId, now);
             if (updated != 1) {

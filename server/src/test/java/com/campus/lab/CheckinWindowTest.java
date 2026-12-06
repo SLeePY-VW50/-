@@ -113,8 +113,16 @@ class CheckinWindowTest extends AbstractCheckinNonTransactionalTest {
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
         assertThat(responseJson(result).path("data").path("reservationId").asLong())
                 .isEqualTo(reservationId);
+        LocalDateTime start = LocalDateTime.of(2026, 10, 24, hour, minute);
+        String status = jdbcTemplate.queryForObject(
+                "SELECT status FROM t_reservation WHERE resv_id = ?", String.class, reservationId);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT status FROM t_reservation WHERE resv_id = ?", String.class, reservationId))
-                .isEqualTo("IN_USE");
+                "SELECT checkin_time FROM t_reservation WHERE resv_id = ?",
+                LocalDateTime.class, reservationId)).isNotNull();
+        if (start.isAfter(LocalDateTime.of(2026, 10, 24, 8, 0))) {
+            assertThat(status).isEqualTo("APPROVED");
+        } else {
+            assertThat(status).isEqualTo("IN_USE");
+        }
     }
 }

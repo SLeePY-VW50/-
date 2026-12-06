@@ -47,6 +47,24 @@ public class ResourceService {
                 """, this::mapLab);
     }
 
+    public List<LabView> searchLabs(String name) {
+        if (name == null || name.isBlank()) {
+            return listLabs();
+        }
+        String pattern = "%" + escapeLike(name.trim()) + "%";
+        return jdbcTemplate.query("""
+                SELECT lab_id, lab_code, name, location, capacity, status
+                FROM t_lab
+                WHERE name LIKE ? ESCAPE '\\\\' OR lab_code LIKE ? ESCAPE '\\\\'
+                ORDER BY lab_id
+                LIMIT 20
+                """, this::mapLab, pattern, pattern);
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
     public LabRulesView getRules(long labId) {
         requireLab(labId);
         Map<String, String> config = loadPublicConfig();
